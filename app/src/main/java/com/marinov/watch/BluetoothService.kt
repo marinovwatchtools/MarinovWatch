@@ -154,6 +154,9 @@ class BluetoothService : Service() {
     private val TYPE_STATUS_UPDATE = 11
     private val TYPE_SET_DND = 12
 
+    // NOVO COMANDO: Abrir URL
+    private val TYPE_OPEN_URL = 13
+
     private val CMD_REQUEST_APPS = "CMD_REQUEST_APPS"
     private val CMD_RESPONSE_APPS = "CMD_RESPONSE_APPS:"
     private val CMD_PING = "PING"
@@ -174,6 +177,7 @@ class BluetoothService : Service() {
 
         const val INSTALL_NOTIFICATION_ID = 2
         const val MIRRORED_NOTIFICATION_ID_START = 1000
+        const val URL_NOTIFICATION_ID = 2000
 
         const val CHANNEL_ID_WAITING = "channel_status_waiting"
         const val CHANNEL_ID_CONNECTED = "channel_status_connected"
@@ -181,6 +185,7 @@ class BluetoothService : Service() {
 
         const val INSTALL_CHANNEL_ID = "install_channel"
         const val MIRRORED_CHANNEL_ID = "mirrored_notifications"
+        const val URL_CHANNEL_ID = "url_open_channel"
 
         const val ACTION_STOP_SERVICE = "ACTION_STOP_SERVICE"
 
@@ -438,6 +443,7 @@ class BluetoothService : Service() {
                     TYPE_SHUTDOWN_COMMAND -> handleShutdownCommand()
                     TYPE_STATUS_UPDATE -> handleStatusUpdateReceived(readString(inputStream))
                     TYPE_SET_DND -> handleSetDndCommand(readString(inputStream))
+                    TYPE_OPEN_URL -> handleOpenUrlCommand(readString(inputStream)) // Novo handler
                 }
             }
         } catch (_: IOException) {
@@ -621,6 +627,42 @@ class BluetoothService : Service() {
             }
         }
     }
+
+    // ========================================================================
+    // ABRIR URL (Watch -> Phone)
+    // ========================================================================
+
+    fun sendOpenUrlCommand(url: String) {
+        sendPacket(TYPE_OPEN_URL, url.toByteArray(Charsets.UTF_8))
+    }
+
+    private fun handleOpenUrlCommand(url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            (System.currentTimeMillis() % 10000).toInt(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(this, URL_CHANNEL_ID)
+            .setContentTitle("Abrir Link?")
+            .setContentText(url)
+            .setSmallIcon(R.drawable.ic_smartwatch_notification)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .addAction(android.R.drawable.ic_menu_view, "ABRIR AGORA", pendingIntent)
+
+        notificationManager.notify(URL_NOTIFICATION_ID, builder.build())
+    }
+
+    // ========================================================================
+    // ARQUIVOS
+    // ========================================================================
 
     private fun handleFileStart(expectedSize: Long) {
         try {
@@ -1018,6 +1060,7 @@ class BluetoothService : Service() {
 
         notificationManager.createNotificationChannel(NotificationChannel(INSTALL_CHANNEL_ID, "APKs", NotificationManager.IMPORTANCE_HIGH))
         notificationManager.createNotificationChannel(NotificationChannel(MIRRORED_CHANNEL_ID, "Notificações do celular", NotificationManager.IMPORTANCE_HIGH))
+        notificationManager.createNotificationChannel(NotificationChannel(URL_CHANNEL_ID, "Links Recebidos", NotificationManager.IMPORTANCE_HIGH))
     }
 
     private fun savePreference(key: String, value: String) {

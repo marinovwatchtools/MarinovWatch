@@ -11,7 +11,8 @@
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
 
     <!-- CORREÇÃO: Localização Precisa necessária para ler SSID do Wi-Fi em TODAS as versões -->
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"
+        tools:ignore="CoarseFineLocation" />
     <!-- Opcional: Localização em Background para Android 10+ (melhora leitura de Wi-Fi com tela desligada) -->
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
 
@@ -86,8 +87,26 @@
             android:parentActivityName=".MainActivity"
             android:theme="@style/Theme.Smartwatch" />
 
+        <!-- NOVA ACTIVITY: Interceptador de Links -->
+        <!-- launchMode="singleInstance" e taskAffinity="" garantem que esta tela
+             se comporte de forma independente, sem puxar o app principal ao fechar. -->
+        <activity
+            android:name=".OpenLinkActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Smartwatch"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+            </intent-filter>
+        </activity>
+
         <!-- Serviço Bluetooth -->
-        <!-- Adicionado "location" para permitir leitura de Wi-Fi em background -->
         <service
             android:name=".BluetoothService"
             android:enabled="true"

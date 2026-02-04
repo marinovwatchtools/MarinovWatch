@@ -3,6 +3,7 @@ package com.marinov.watch
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.NotificationManager
+import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -43,6 +44,12 @@ class WelcomeActivity : AppCompatActivity() {
         }
 
     private val dndPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            checkDefaultBrowserAndFinish()
+        }
+
+    // Novo Launcher para o RoleManager
+    private val roleManagerLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             finishSetup("WATCH")
         }
@@ -107,7 +114,7 @@ class WelcomeActivity : AppCompatActivity() {
 
     // 3. Chamado após a verificação de root.
     private fun requestInstallPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+        if (!packageManager.canRequestPackageInstalls()) {
             val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
             intent.data = "package:$packageName".toUri()
             installPermissionLauncher.launch(intent)
@@ -123,8 +130,32 @@ class WelcomeActivity : AppCompatActivity() {
             val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
             dndPermissionLauncher.launch(intent)
         } else {
-            finishSetup("WATCH")
+            checkDefaultBrowserAndFinish()
         }
+    }
+
+    // 5. NOVA FUNÇÃO: Solicitar ser o navegador padrão (apenas Watch)
+    private fun checkDefaultBrowserAndFinish() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roleManager = getSystemService(ROLE_SERVICE) as RoleManager
+            if (roleManager.isRoleAvailable(RoleManager.ROLE_BROWSER) &&
+                !roleManager.isRoleHeld(RoleManager.ROLE_BROWSER)) {
+
+                AlertDialog.Builder(this)
+                    .setTitle("Navegador do Watch")
+                    .setMessage("Para abrir links do relógio diretamente no seu celular, permita que este app seja o navegador padrão do sistema.")
+                    .setPositiveButton("Permitir") { _, _ ->
+                        val intent = roleManager.createRequestRoleIntent(RoleManager.ROLE_BROWSER)
+                        roleManagerLauncher.launch(intent)
+                    }
+                    .setNegativeButton("Pular") { _, _ ->
+                        finishSetup("WATCH")
+                    }
+                    .show()
+                return
+            }
+        }
+        finishSetup("WATCH")
     }
 
     private suspend fun checkRootAccess(): Boolean {
@@ -139,7 +170,7 @@ class WelcomeActivity : AppCompatActivity() {
         }
     }
 
-    // 5. Finaliza o processo
+    // 6. Finaliza o processo
     private fun finishSetup(type: String) {
         val prefs = getSharedPreferences("AppPrefs", MODE_PRIVATE)
         prefs.edit { putString("device_type", type) }
